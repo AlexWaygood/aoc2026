@@ -84,7 +84,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "day-6"
+name = "day-6a"
+version = "0.1.0"
+dependencies = [
+ "rustc-hash",
+ "smallvec",
+ "thiserror",
+]
+
+[[package]]
+name = "day-6b"
 version = "0.1.0"
 dependencies = [
  "rustc-hash",

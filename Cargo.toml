@@ -11,6 +11,8 @@ rustc-hash = "2.0.0"
 test-case = "*"
 indexmap = "*"
 itertools = "*"
+thiserror = "*"
+smallvec = "*"
 
 [workspace.lints.rust]
 unreachable_pub = "warn"

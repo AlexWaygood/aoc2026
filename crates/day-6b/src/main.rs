@@ -31,188 +31,88 @@ impl Graph {
         let relative_northwest = vertices[0];
         relative_coordinate_map.insert(relative_northwest, RelativeCoordinate { x: 0, y: 0 });
 
-        let mut next_node = *map[&relative_northwest].iter().next().unwrap();
-        let mut next_coordinate = RelativeCoordinate { x: 0, y: 1 };
-        relative_coordinate_map.insert(next_node, next_coordinate);
+        let mut current_node = relative_northwest;
+        let mut previous_node = None;
 
-        let mut northwest_southwest_edge: FxHashSet<LightId> =
-            FxHashSet::from_iter([relative_northwest, next_node]);
+        // Walk the perimeter in a fixed direction, until we can go no further in that direction.
+        //
+        // As we walk in that direction, `relative_coordinate_map` is populated with relative coordinates,
+        // while `current` and `previous_map` track the current and previous nodes along the perimeter.
+        // (As such, these two variables will reflect the last node along the walked edge after the
+        // closure returns a value.)
+        //
+        // Returns a hashset of all nodes that appear along the walked edge.
+        let mut walk_edge = |direction| {
+            let mut edge = FxHashSet::from_iter([current_node]);
+            loop {
+                let next_node = map[&current_node]
+                    .iter()
+                    .copied()
+                    .find(|id| Some(*id) != previous_node && perimeter.contains(id))
+                    .unwrap();
 
-        loop {
-            next_node = *map[&next_node]
-                .iter()
-                .find(|c| !northwest_southwest_edge.contains(*c) && perimeter.contains(c))
-                .unwrap();
-            next_coordinate = RelativeCoordinate {
-                x: next_coordinate.x,
-                y: next_coordinate.y + 1,
-            };
-            northwest_southwest_edge.insert(next_node);
-            relative_coordinate_map.insert(next_node, next_coordinate);
-            if vertices.contains(&next_node) {
-                break;
+                let next_coordinate = relative_coordinate_map[&current_node].shift(direction);
+                relative_coordinate_map.insert(next_node, next_coordinate);
+                edge.insert(next_node);
+                previous_node = Some(current_node);
+                current_node = next_node;
+
+                if vertices.contains(&current_node) {
+                    return edge;
+                }
             }
-        }
-
-        let relative_southwest = next_node;
-        next_node = *map[&relative_southwest]
-            .iter()
-            .find(|c| !northwest_southwest_edge.contains(*c))
-            .unwrap();
-
-        let mut southwest_southeast_edge: FxHashSet<LightId> =
-            FxHashSet::from_iter([relative_southwest, next_node]);
-
-        next_coordinate = RelativeCoordinate {
-            x: next_coordinate.x + 1,
-            y: next_coordinate.y,
         };
-        relative_coordinate_map.insert(next_node, next_coordinate);
 
-        loop {
-            next_node = *map[&next_node]
-                .iter()
-                .find(|c| !southwest_southeast_edge.contains(*c) && perimeter.contains(c))
-                .unwrap();
-            next_coordinate = RelativeCoordinate {
-                x: next_coordinate.x + 1,
-                y: next_coordinate.y,
-            };
-            southwest_southeast_edge.insert(next_node);
-            relative_coordinate_map.insert(next_node, next_coordinate);
-            if vertices.contains(&next_node) {
-                break;
-            }
-        }
+        // Start at the relative northwest corner. Walk south...
+        let western_edge = walk_edge(Direction::South);
+        // At the southwest corner, walk east...
+        let southern_edge = walk_edge(Direction::East);
+        // At the southeast corner, walk north...
+        let eastern_edge = walk_edge(Direction::North);
+        // And at the northwest corner, walk west...
+        let northern_edge = walk_edge(Direction::West);
 
-        let relative_southeast = next_node;
-        next_node = *map[&relative_southeast]
-            .iter()
-            .find(|c| !southwest_southeast_edge.contains(*c))
-            .unwrap();
+        // And that should have got us back to where we started, at the relative northwest corner.
+        assert_eq!(relative_northwest, current_node);
 
-        let mut southeast_northeast_edge: FxHashSet<LightId> =
-            FxHashSet::from_iter([relative_southeast, next_node]);
-
-        next_coordinate = RelativeCoordinate {
-            x: next_coordinate.x,
-            y: next_coordinate.y - 1,
+        // The full perimeter establishes a ring of coordinates.
+        let mut previous_ring = Ring {
+            northern_edge,
+            western_edge,
+            southern_edge,
+            eastern_edge,
         };
-        relative_coordinate_map.insert(next_node, next_coordinate);
 
-        loop {
-            next_node = *map[&next_node]
-                .iter()
-                .find(|c| !southeast_northeast_edge.contains(*c) && perimeter.contains(c))
-                .unwrap();
-            next_coordinate = RelativeCoordinate {
-                x: next_coordinate.x,
-                y: next_coordinate.y - 1,
-            };
-            southeast_northeast_edge.insert(next_node);
-            relative_coordinate_map.insert(next_node, next_coordinate);
-            if vertices.contains(&next_node) {
-                break;
-            }
-        }
-
-        let relative_northeast = next_node;
-        next_node = *map[&relative_northeast]
-            .iter()
-            .find(|c| !southeast_northeast_edge.contains(*c))
-            .unwrap();
-
-        let mut northeast_northwest_edge: FxHashSet<LightId> =
-            FxHashSet::from_iter([relative_northeast, next_node]);
-
-        next_coordinate = RelativeCoordinate {
-            x: next_coordinate.x - 1,
-            y: next_coordinate.y,
-        };
-        relative_coordinate_map.insert(next_node, next_coordinate);
-
-        loop {
-            next_node = *map[&next_node]
-                .iter()
-                .find(|c| !northeast_northwest_edge.contains(*c) && perimeter.contains(c))
-                .unwrap();
-            next_coordinate = RelativeCoordinate {
-                x: next_coordinate.x - 1,
-                y: next_coordinate.y,
-            };
-            northeast_northwest_edge.insert(next_node);
-            relative_coordinate_map.insert(next_node, next_coordinate);
-            if vertices.contains(&next_node) {
-                break;
-            }
-        }
-
-        assert_eq!(relative_northwest, next_node);
-
-        let mut previous_northwest_southwest = northwest_southwest_edge;
-        let mut previous_northeast_northwest = northeast_northwest_edge;
-        let mut previous_southwest_southeast = southwest_southeast_edge;
-        let mut previous_southeast_northeast = southeast_northeast_edge;
-
+        // Iteratively work inwards, shrinking the ring each time,
+        // until the map of relative coordinates is fully populated.
         while relative_coordinate_map.len() < map.len() {
-            let mut next_northwest_southwest = FxHashSet::default();
-            let mut next_northeast_northwest = FxHashSet::default();
-            let mut next_southwest_southeast = FxHashSet::default();
-            let mut next_southeast_northeast = FxHashSet::default();
+            let mut next_ring = Ring::default();
 
             for (id, connections) in map {
                 if relative_coordinate_map.contains_key(id) {
                     continue;
                 }
+
                 for connection in connections.iter() {
-                    if previous_northeast_northwest.contains(connection) {
-                        next_northeast_northwest.insert(*id);
-                        let coordinate = relative_coordinate_map[connection];
-                        relative_coordinate_map.insert(
-                            *id,
-                            RelativeCoordinate {
-                                x: coordinate.x,
-                                y: coordinate.y + 1,
-                            },
-                        );
-                    } else if previous_northwest_southwest.contains(connection) {
-                        next_northwest_southwest.insert(*id);
-                        let coordinate = relative_coordinate_map[connection];
-                        relative_coordinate_map.insert(
-                            *id,
-                            RelativeCoordinate {
-                                x: coordinate.x + 1,
-                                y: coordinate.y,
-                            },
-                        );
-                    } else if previous_southwest_southeast.contains(connection) {
-                        next_southwest_southeast.insert(*id);
-                        let coordinate = relative_coordinate_map[connection];
-                        relative_coordinate_map.insert(
-                            *id,
-                            RelativeCoordinate {
-                                x: coordinate.x,
-                                y: coordinate.y - 1,
-                            },
-                        );
-                    } else if previous_southeast_northeast.contains(connection) {
-                        next_southeast_northeast.insert(*id);
-                        let coordinate = relative_coordinate_map[connection];
-                        relative_coordinate_map.insert(
-                            *id,
-                            RelativeCoordinate {
-                                x: coordinate.x - 1,
-                                y: coordinate.y,
-                            },
-                        );
-                    }
+                    let (edge, inward) = if previous_ring.northern_edge.contains(connection) {
+                        (&mut next_ring.northern_edge, Direction::South)
+                    } else if previous_ring.western_edge.contains(connection) {
+                        (&mut next_ring.western_edge, Direction::East)
+                    } else if previous_ring.southern_edge.contains(connection) {
+                        (&mut next_ring.southern_edge, Direction::North)
+                    } else if previous_ring.eastern_edge.contains(connection) {
+                        (&mut next_ring.eastern_edge, Direction::West)
+                    } else {
+                        continue;
+                    };
+
+                    edge.insert(*id);
+                    let coordinate = relative_coordinate_map[connection];
+                    relative_coordinate_map.insert(*id, coordinate.shift(inward));
                 }
             }
 
-            previous_northeast_northwest = next_northeast_northwest;
-            previous_northwest_southwest = next_northwest_southwest;
-            previous_southwest_southeast = next_southwest_southeast;
-            previous_southeast_northeast = next_southeast_northeast;
+            previous_ring = next_ring;
         }
 
         AbsoluteCoordinate::from(relative_coordinate_map[&LightId(2026)])
@@ -260,10 +160,44 @@ impl FromStr for Graph {
     }
 }
 
+/// A "ring" of lights for which relative coordinates have been plotted.
+///
+/// We shrink this ring iteratively in `find_2026_coordinate()` until
+/// all relative coordinates have been determined.
+#[expect(clippy::struct_field_names)]
+#[derive(Debug, Default)]
+struct Ring {
+    northern_edge: FxHashSet<LightId>,
+    western_edge: FxHashSet<LightId>,
+    southern_edge: FxHashSet<LightId>,
+    eastern_edge: FxHashSet<LightId>,
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum Direction {
+    North,
+    West,
+    South,
+    East,
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 struct RelativeCoordinate {
     x: i16,
     y: i16,
+}
+
+impl RelativeCoordinate {
+    const fn shift(self, direction: Direction) -> Self {
+        let RelativeCoordinate { x, y } = self;
+
+        match direction {
+            Direction::North => RelativeCoordinate { x, y: y - 1 },
+            Direction::West => RelativeCoordinate { x: x - 1, y },
+            Direction::South => RelativeCoordinate { x, y: y + 1 },
+            Direction::East => RelativeCoordinate { x: x + 1, y },
+        }
+    }
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]

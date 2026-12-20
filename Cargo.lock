@@ -16,6 +16,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "day-11a"
+version = "0.1.0"
+dependencies = [
+ "smallvec",
+]
+
+[[package]]
+name = "day-11b"
+version = "0.1.0"
+dependencies = [
+ "itertools",
+ "smallvec",
+]
+
+[[package]]
 name = "day-1a"
 version = "0.1.0"
 dependencies = [
